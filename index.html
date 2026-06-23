@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>活動別 消費カロリー 早見</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-emerald-50 min-h-screen">
+  <div class="max-w-2xl mx-auto px-4 py-8">
+    <h1 class="text-2xl font-bold text-emerald-800 mb-1">活動別 消費カロリー 早見</h1>
+    <p class="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-3 py-2 mb-6">
+      消費カロリー = MET値 × 体重(kg) × 時間(h) × 1.05（一般公知計算式）
+    </p>
+    <p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2 mb-6">
+      ⚠️ 娯楽・参考目的のみです。医療助言ではありません。個人差あり。正確な管理は専門家にご相談ください。
+    </p>
+
+    <!-- 入力フォーム -->
+    <div class="bg-white rounded-xl shadow-sm p-5 mb-5">
+      <h2 class="text-base font-bold text-gray-800 mb-4">条件入力</h2>
+      <div class="grid grid-cols-2 gap-4 mb-4">
+        <div>
+          <label for="weight" class="block text-sm font-semibold text-gray-700 mb-1">体重 (kg)</label>
+          <input id="weight" type="number" min="20" max="200" step="0.5" placeholder="例: 60"
+            class="w-full border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            oninput="saveState(); calcAll()" />
+        </div>
+        <div>
+          <label for="duration" class="block text-sm font-semibold text-gray-700 mb-1">時間 (分)</label>
+          <input id="duration" type="number" min="1" max="480" step="1" placeholder="例: 30"
+            class="w-full border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            oninput="saveState(); calcAll()" />
+        </div>
+      </div>
+      <div class="mb-4">
+        <label for="category-filter" class="block text-sm font-semibold text-gray-700 mb-1">カテゴリで絞り込み</label>
+        <select id="category-filter" class="w-full border border-gray-300 rounded px-3 py-2 bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+          onchange="saveState(); renderTable()">
+          <option value="all">すべて（50種）</option>
+          <option value="walk">歩行・ウォーキング</option>
+          <option value="run">ランニング</option>
+          <option value="swim">水泳・水中運動</option>
+          <option value="bike">自転車・サイクリング</option>
+          <option value="sport">スポーツ</option>
+          <option value="gym">筋トレ・ジム</option>
+          <option value="home">家事・日常動作</option>
+          <option value="office">オフィス・軽労働</option>
+          <option value="outdoor">アウトドア・レジャー</option>
+          <option value="dance">ダンス・ヨガ</option>
+        </select>
+      </div>
+      <div class="mb-2">
+        <label for="search" class="block text-sm font-semibold text-gray-700 mb-1">活動名で検索</label>
+        <input id="search" type="search" placeholder="例: 水泳、ヨガ..."
+          class="w-full border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+          oninput="renderTable()" aria-label="活動名で検索" />
+      </div>
+    </div>
+
+    <!-- 計算結果テーブル -->
+    <div class="bg-white rounded-xl shadow-sm overflow-hidden mb-4">
+      <table class="w-full text-sm" role="table" aria-label="活動別消費カロリー一覧">
+        <thead>
+          <tr class="bg-emerald-600 text-white">
+            <th class="text-left px-4 py-3 font-semibold">活動</th>
+            <th class="text-right px-4 py-3 font-semibold w-20">MET</th>
+            <th class="text-right px-4 py-3 font-semibold w-28" id="kcal-header">消費kcal</th>
+          </tr>
+        </thead>
+        <tbody id="activity-table">
+          <tr><td colspan="3" class="text-center py-6 text-gray-400">体重と時間を入力してください</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p id="row-count" class="text-xs text-gray-400 text-right mb-2"></p>
+
+    <footer class="mt-4 text-xs text-gray-400 text-center">
+      MET値参考: Compendium of Physical Activities（Ainsworth et al.）一般公知値を使用
+    </footer>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'app-factory-calorie-burn-activity-ref-v1';
+
+    const ACTIVITIES = [
+      // 歩行・ウォーキング
+      { cat: 'walk', name: 'ゆっくり歩き（2km/h）', met: 2.0 },
+      { cat: 'walk', name: '普通歩行（3.5km/h）', met: 3.5 },
+      { cat: 'walk', name: '速歩き（5km/h）', met: 4.3 },
+      { cat: 'walk', name: '早歩き（6km/h）', met: 5.0 },
+      { cat: 'walk', name: '登山・山歩き', met: 6.0 },
+      { cat: 'walk', name: '階段を上る', met: 8.0 },
+      // ランニング
+      { cat: 'run', name: 'ジョギング（ゆっくり）', met: 7.0 },
+      { cat: 'run', name: 'ランニング（8km/h）', met: 8.0 },
+      { cat: 'run', name: 'ランニング（10km/h）', met: 10.0 },
+      { cat: 'run', name: 'ランニング（12km/h）', met: 11.5 },
+      { cat: 'run', name: 'マラソン競技ペース', met: 13.3 },
+      // 水泳・水中運動
+      { cat: 'swim', name: '水中歩行', met: 3.5 },
+      { cat: 'swim', name: '水泳（ゆっくり・クロール）', met: 5.8 },
+      { cat: 'swim', name: '水泳（中程度・背泳ぎ）', met: 7.0 },
+      { cat: 'swim', name: '水泳（本格的・クロール）', met: 10.0 },
+      { cat: 'swim', name: 'アクアビクス', met: 5.5 },
+      // 自転車・サイクリング
+      { cat: 'bike', name: '自転車（ゆっくり・<16km/h）', met: 4.0 },
+      { cat: 'bike', name: '自転車（普通・16〜22km/h）', met: 6.8 },
+      { cat: 'bike', name: '自転車（速い・22〜26km/h）', met: 10.0 },
+      { cat: 'bike', name: 'サイクリング（競技レベル）', met: 14.0 },
+      // スポーツ
+      { cat: 'sport', name: 'バドミントン（レクリエーション）', met: 4.5 },
+      { cat: 'sport', name: 'テニス（シングルス）', met: 8.0 },
+      { cat: 'sport', name: 'バスケットボール', met: 8.0 },
+      { cat: 'sport', name: 'サッカー', met: 7.0 },
+      { cat: 'sport', name: 'バレーボール', met: 4.0 },
+      { cat: 'sport', name: '野球', met: 5.0 },
+      // 筋トレ・ジム
+      { cat: 'gym', name: '軽い筋トレ（一般）', met: 3.5 },
+      { cat: 'gym', name: '中強度筋トレ', met: 5.0 },
+      { cat: 'gym', name: '高強度筋トレ', met: 6.0 },
+      { cat: 'gym', name: 'エアロビクス（低強度）', met: 5.0 },
+      { cat: 'gym', name: 'エアロビクス（高強度）', met: 7.3 },
+      { cat: 'gym', name: '縄跳び（中程度）', met: 10.0 },
+      // 家事・日常動作
+      { cat: 'home', name: '料理・調理', met: 2.0 },
+      { cat: 'home', name: '掃除機がけ', met: 3.5 },
+      { cat: 'home', name: '雑巾がけ・床拭き', met: 3.5 },
+      { cat: 'home', name: '洗濯・干し物', met: 2.0 },
+      { cat: 'home', name: '庭仕事・草むしり', met: 3.5 },
+      { cat: 'home', name: '子供と遊ぶ（軽度）', met: 2.5 },
+      // オフィス・軽労働
+      { cat: 'office', name: 'デスクワーク（座位）', met: 1.5 },
+      { cat: 'office', name: '立ち仕事（接客等）', met: 2.5 },
+      { cat: 'office', name: '会議・打合せ（立位）', met: 2.0 },
+      { cat: 'office', name: '軽い荷物の運搬', met: 3.5 },
+      // アウトドア・レジャー
+      { cat: 'outdoor', name: 'キャンプ設営', met: 4.0 },
+      { cat: 'outdoor', name: 'ハイキング（軽め）', met: 5.3 },
+      { cat: 'outdoor', name: '釣り（立位）', met: 2.5 },
+      { cat: 'outdoor', name: 'スキー・スノーボード', met: 7.0 },
+      // ダンス・ヨガ
+      { cat: 'dance', name: 'ヨガ（一般）', met: 2.5 },
+      { cat: 'dance', name: 'ピラティス', met: 3.0 },
+      { cat: 'dance', name: '社交ダンス（スロー）', met: 3.0 },
+      { cat: 'dance', name: 'ダンス（有酸素・一般）', met: 5.0 },
+      { cat: 'dance', name: 'ズンバ・HIIT ダンス', met: 7.0 },
+    ];
+
+    function calcKcal(met, weightKg, durationMin) {
+      return (met * weightKg * (durationMin / 60) * 1.05).toFixed(0);
+    }
+
+    function renderTable() {
+      const weight = parseFloat(document.getElementById('weight').value);
+      const durationMin = parseFloat(document.getElementById('duration').value);
+      const cat = document.getElementById('category-filter').value;
+      const search = document.getElementById('search').value.toLowerCase();
+
+      const filtered = ACTIVITIES.filter(a => {
+        const catOk = cat === 'all' || a.cat === cat;
+        const searchOk = !search || a.name.toLowerCase().includes(search);
+        return catOk && searchOk;
+      });
+
+      const tbody = document.getElementById('activity-table');
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="text-center py-6 text-gray-400">該当する活動が見つかりません</td></tr>';
+        document.getElementById('row-count').textContent = '';
+        return;
+      }
+
+      const hasInput = !isNaN(weight) && weight > 0 && !isNaN(durationMin) && durationMin > 0;
+
+      // カロリー計算して高い順に並べ替え（入力済みの場合）
+      const rows = filtered.map(a => ({
+        ...a,
+        kcal: hasInput ? parseInt(calcKcal(a.met, weight, durationMin)) : null,
+      }));
+      if (hasInput) rows.sort((a, b) => b.kcal - a.kcal);
+
+      document.getElementById('kcal-header').textContent = hasInput
+        ? `消費kcal (${durationMin}分)`
+        : '消費kcal';
+
+      tbody.innerHTML = rows.map((a, i) => {
+        const kcalCell = a.kcal !== null
+          ? `<td class="text-right px-4 py-2 font-bold text-emerald-700">${a.kcal.toLocaleString()}</td>`
+          : `<td class="text-right px-4 py-2 text-gray-400">—</td>`;
+        const bg = i % 2 === 0 ? '' : 'bg-gray-50';
+        return `<tr class="${bg}">
+          <td class="px-4 py-2 text-gray-800">${a.name}</td>
+          <td class="text-right px-4 py-2 text-gray-500">${a.met}</td>
+          ${kcalCell}
+        </tr>`;
+      }).join('');
+
+      document.getElementById('row-count').textContent = `${filtered.length}件表示`;
+    }
+
+    function calcAll() {
+      renderTable();
+    }
+
+    function saveState() {
+      const state = {
+        weight: document.getElementById('weight').value,
+        duration: document.getElementById('duration').value,
+        category: document.getElementById('category-filter').value,
+        savedAt: new Date().toLocaleString('ja-JP'),
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    // 初期化
+    (function init() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          const data = JSON.parse(saved);
+          if (data.weight) document.getElementById('weight').value = data.weight;
+          if (data.duration) document.getElementById('duration').value = data.duration;
+          if (data.category) document.getElementById('category-filter').value = data.category;
+        } catch(e) {}
+      }
+      renderTable();
+    })();
+  </script>
+</body>
+</html>
